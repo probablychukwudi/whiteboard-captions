@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whiteboard Captions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Permanent+Marker&display=swap">
+<style>
+  :root {
+    --board-bg: #fdfdfa;
+    --frame: #d7d8d3;
+    --frame-dark: #b9bab3;
+    --ink-black: #2b2b2b;
+    --ink-blue: #1e4d8c;
+    --ink-red: #b23a2e;
+    --ink-green: #1e7145;
+    --muted: #9a9a90;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at 50% 0%, #ececea 0%, #dcdcd8 100%);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    padding: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 980px;
+    height: min(88vh, 720px);
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, var(--frame) 0%, var(--frame-dark) 100%);
+    border-radius: 18px;
+    padding: 12px;
+    box-shadow:
+      0 30px 60px -20px rgba(20, 20, 15, 0.35),
+      0 2px 0 rgba(255, 255, 255, 0.6) inset;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 8px 12px 10px;
+  }
+
+  .brand {
+    font-family: 'Permanent Marker', cursive;
+    font-size: 1.25rem;
+    color: #45463f;
+    letter-spacing: 0.01em;
+  }
+
+  .brand span {
+    color: var(--ink-red);
+  }
+
+  .status {
+    font-size: 0.78rem;
+    color: #6c6d66;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #9a9a90;
+  }
+
+  .app.is-listening .status-dot {
+    background: var(--ink-red);
+    box-shadow: 0 0 0 3px rgba(178, 58, 46, 0.2);
+  }
+
+  /* ---------- board ---------- */
+  .board-wrap {
+    flex: 1;
+    position: relative;
+    margin: 2px 10px 10px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #ffffff 0%, var(--board-bg) 70%, #f3f3ee 100%);
+    box-shadow:
+      inset 0 3px 24px rgba(0, 0, 0, 0.09),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+  }
+
+  .board {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 38px 46px 70px;
+    font-family: 'Kalam', cursive;
+    font-weight: 400;
+    font-size: clamp(1.25rem, 2.4vw, 2rem);
+    line-height: 1.75;
+    color: var(--ink-black);
+    scrollbar-width: thin;
+  }
+
+  .placeholder {
+    color: #bcbcb1;
+    font-style: normal;
+  }
+
+  .word {
+    display: inline-block;
+    clip-path: inset(-15% 100% -35% 0%);
+    transition: clip-path 0.32s cubic-bezier(0.33, 1, 0.68, 1);
+    will-change: clip-path;
+  }
+
+  .word.revealed {
+    clip-path: inset(-15% 0% -35% 0%);
+  }
+
+  .interim {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  /* pen / marker tip that trails the writing */
+  .pen-cursor {
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    border-radius: 50% 50% 50% 3px;
+    background: currentColor;
+    color: var(--ink-black);
+    transform: translate(-1px, 8px) rotate(-45deg) scale(0.9);
+    opacity: 0;
+    transition: left 0.13s linear, top 0.13s linear, opacity 0.25s ease;
+    pointer-events: none;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+  }
+
+  .pen-cursor.active {
+    opacity: 0.92;
+    animation: pen-bob 0.7s ease-in-out infinite alternate;
+  }
+
+  @keyframes pen-bob {
+    from { transform: translate(-1px, 8px) rotate(-45deg) scale(0.9); }
+    to   { transform: translate(-1px, 8px) rotate(-45deg) scale(1.05); }
+  }
+
+  /* error banner */
+  .error-banner {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    max-width: 82%;
+    text-align: center;
+    transform: translate(-50%, -160%);
+    background: #b23a2e;
+    color: #fff;
+    padding: 9px 18px;
+    border-radius: 9px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font-size: 0.83rem;
+    opacity: 0;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+    z-index: 5;
+  }
+
+  .error-banner.visible {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+
+  /* ---------- toolbar ---------- */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 14px 8px;
+  }
+
+  .icon-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: none;
+    background: #3a3b36;
+    color: #f5f5f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, background 0.2s ease;
+  }
+
+  .icon-btn:hover { transform: scale(1.07); }
+  .icon-btn:active { transform: scale(0.96); }
+  .icon-btn svg { width: 21px; height: 21px; }
+
+  .mic-btn.listening {
+    background: var(--ink-red);
+    animation: mic-pulse 1.7s infinite;
+  }
+
+  @keyframes mic-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(178, 58, 46, 0.45); }
+    50% { box-shadow: 0 0 0 11px rgba(178, 58, 46, 0); }
+  }
+
+  .divider {
+    width: 1px;
+    height: 30px;
+    background: rgba(0, 0, 0, 0.12);
+    flex-shrink: 0;
+  }
+
+  .marker-tray {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-left: auto;
+    padding: 6px 12px;
+    background: rgba(0, 0, 0, 0.06);
+    border-radius: 20px;
+  }
+
+  .marker-cap {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2.5px solid transparent;
+    background: var(--cap);
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+
+  .marker-cap:hover { transform: scale(1.12); }
+
+  .marker-cap.active {
+    border-color: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 0 2px var(--cap), 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+
+  .hint {
+    font-size: 0.72rem;
+    color: #7a7b74;
+    padding: 0 14px 2px;
+    text-align: center;
+  }
+
+  @media (max-width: 560px) {
+    .brand { font-size: 1.05rem; }
+    .board { padding: 26px 24px 56px; }
+    .icon-btn { width: 42px; height: 42px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .word, .pen-cursor, .mic-btn.listening, .error-banner { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <div class="topbar">
+    <div class="brand">Whiteboard <span>Captions</span></div>
+    <div class="status">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="status">Ready</span>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div class="board" id="board"><span class="placeholder" id="placeholder">Tap the mic and start talking — it'll get written out as you go.</span><span class="interim" id="interim"></span></div>
+    <div class="pen-cursor" id="penCursor"></div>
+    <div class="error-banner" id="errorBanner"></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="icon-btn mic-btn" id="micBtn" type="button" title="Start or stop listening" aria-label="Start or stop listening">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+        <path d="M5 10v1a7 7 0 0 0 14 0v-1"></path>
+        <line x1="12" y1="18" x2="12" y2="22"></line>
+        <line x1="8" y1="22" x2="16" y2="22"></line>
+      </svg>
+    </button>
+    <button class="icon-btn" id="eraserBtn" type="button" title="Clear board" aria-label="Clear board">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 3.5l4.5 4.5-9 9H7l-4.5-4.5z"></path>
+        <path d="M11.5 8L16 12.5"></path>
+        <line x1="8" y1="20.5" x2="21" y2="20.5"></line>
+      </svg>
+    </button>
+    <div class="divider"></div>
+    <div class="marker-tray" role="group" aria-label="Marker color">
+      <button class="marker-cap active" data-color="black" style="--cap:#2b2b2b" title="Black marker" aria-label="Black marker"></button>
+      <button class="marker-cap" data-color="blue" style="--cap:#1e4d8c" title="Blue marker" aria-label="Blue marker"></button>
+      <button class="marker-cap" data-color="red" style="--cap:#b23a2e" title="Red marker" aria-label="Red marker"></button>
+      <button class="marker-cap" data-color="green" style="--cap:#1e7145" title="Green marker" aria-label="Green marker"></button>
+    </div>
+  </div>
+  <div class="hint">Chrome, Edge, or Safari on desktop for best results — the browser needs mic permission.</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  var board = document.getElementById('board');
+  var interimEl = document.getElementById('interim');
+  var placeholder = document.getElementById('placeholder');
+  var penCursor = document.getElementById('penCursor');
+  var micBtn = document.getElementById('micBtn');
+  var eraserBtn = document.getElementById('eraserBtn');
+  var statusEl = document.getElementById('status');
+  var appEl = document.getElementById('app');
+  var errorBanner = document.getElementById('errorBanner');
+  var colorBtns = Array.prototype.slice.call(document.querySelectorAll('.marker-cap'));
+
+  var colors = {
+    black: '#2b2b2b',
+    blue: '#1e4d8c',
+    red: '#b23a2e',
+    green: '#1e7145'
+  };
+
+  var currentColor = 'black';
+  var recognition = null;
+  var isListening = false;
+  var wantsListening = false;
+  var writeChain = Promise.resolve();
+  var errorTimeout = null;
+
+  var errorMessages = {
+    'not-allowed': 'Microphone access was denied. Allow the microphone permission for this page and try again.',
+    'permission-denied': 'Microphone access was denied. Allow the microphone permission for this page and try again.',
+    'audio-capture': 'No microphone was found. Connect a microphone and try again.',
+    'service-not-allowed': 'The speech service was blocked. Check your browser settings.',
+    'network': 'Network error during speech recognition. Check your connection.'
+  };
+
+  var fatalErrors = ['not-allowed', 'permission-denied', 'audio-capture', 'service-not-allowed'];
+
+  function showError(msg) {
+    errorBanner.textContent = msg;
+    errorBanner.classList.add('visible');
+    if (errorTimeout) clearTimeout(errorTimeout);
+    errorTimeout = setTimeout(function () {
+      errorBanner.classList.remove('visible');
+    }, 5200);
+  }
+
+  function setStatus(text) {
+    statusEl.textContent = text;
+  }
+
+  function hidePlaceholder() {
+    if (placeholder) placeholder.style.display = 'none';
+  }
+
+  function movePenTo(span) {
+    var boardRect = board.getBoundingClientRect();
+    var spanRect = span.getBoundingClientRect();
+    var left = spanRect.right - boardRect.left + board.scrollLeft;
+    var top = spanRect.top - boardRect.top + board.scrollTop;
+    penCursor.style.left = left + 'px';
+    penCursor.style.top = top + 'px';
+    penCursor.style.color = span.style.color;
+    penCursor.classList.add('active');
+  }
+
+  function revealWord(word, color) {
+    hidePlaceholder();
+    var span = document.createElement('span');
+    span.className = 'word';
+    span.textContent = word;
+    span.style.color = color;
+    board.insertBefore(span, interimEl);
+    // a real space text node (not a space baked into the span) so the
+    // line can actually wrap between word-spans in every browser
+    board.insertBefore(document.createTextNode(' '), interimEl);
+    // force reflow so the clip-path transition actually fires
+    void span.offsetWidth;
+    span.classList.add('revealed');
+    movePenTo(span);
+    board.scrollTop = board.scrollHeight;
+  }
+
+  function queueWords(words, color) {
+    words.forEach(function (word) {
+      writeChain = writeChain.then(function () {
+        return new Promise(function (resolve) {
+          revealWord(word, color);
+          setTimeout(resolve, 85);
+        });
+      });
+    });
+  }
+
+  function setupRecognition() {
+    recognition = new SpeechRecognitionAPI();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = function (event) {
+      var interim = '';
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        var result = event.results[i];
+        var transcript = result[0].transcript;
+        if (result.isFinal) {
+          var words = transcript.trim().split(/\s+/).filter(Boolean);
+          if (words.length) queueWords(words, colors[currentColor]);
+        } else {
+          interim += transcript;
+        }
+      }
+      if (interim.trim()) hidePlaceholder();
+      interimEl.textContent = interim;
+      board.scrollTop = board.scrollHeight;
+    };
+
+    recognition.onerror = function (event) {
+      if (fatalErrors.indexOf(event.error) !== -1) {
+        wantsListening = false;
+        showError(errorMessages[event.error] || ('Speech recognition error: ' + event.error));
+      } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        showError(errorMessages[event.error] || ('Speech recognition error: ' + event.error));
+      }
+    };
+
+    recognition.onend = function () {
+      isListening = false;
+      if (wantsListening) {
+        try {
+          recognition.start();
+          isListening = true;
+        } catch (e) {
+          wantsListening = false;
+        }
+      }
+      updateMicUI();
+    };
+  }
+
+  function updateMicUI() {
+    if (isListening) {
+      micBtn.classList.add('listening');
+      appEl.classList.add('is-listening');
+      setStatus('Listening…');
+    } else {
+      micBtn.classList.remove('listening');
+      appEl.classList.remove('is-listening');
+      setStatus('Ready');
+      penCursor.classList.remove('active');
+    }
+  }
+
+  function toggleListening() {
+    if (!SpeechRecognitionAPI) {
+      showError('Speech recognition is not supported in this browser. Try Chrome, Edge, or Safari on desktop.');
+      return;
+    }
+    if (!recognition) setupRecognition();
+
+    if (isListening || wantsListening) {
+      wantsListening = false;
+      isListening = false;
+      try { recognition.stop(); } catch (e) {}
+      updateMicUI();
+    } else {
+      try {
+        recognition.start();
+        isListening = true;
+        wantsListening = true;
+        updateMicUI();
+      } catch (e) {
+        showError('Could not start the microphone. Try again in a moment.');
+      }
+    }
+  }
+
+  function clearBoard() {
+    var words = board.querySelectorAll('.word');
+    words.forEach(function (w) { w.remove(); });
+    interimEl.textContent = '';
+    penCursor.classList.remove('active');
+    writeChain = Promise.resolve();
+    if (placeholder) placeholder.style.display = '';
+  }
+
+  micBtn.addEventListener('click', toggleListening);
+  eraserBtn.addEventListener('click', clearBoard);
+
+  colorBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentColor = btn.getAttribute('data-color');
+      colorBtns.forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+    });
+  });
+
+  if (!SpeechRecognitionAPI) {
+    setStatus('Unsupported browser');
+    showError('This browser does not support speech recognition. Try Chrome, Edge, or Safari on desktop.');
+  }
+})();
+</script>
+
+</body>
+</html>
